@@ -1,11 +1,9 @@
-name: Build CPUI Android APK
+name: Build CPUI Android APK (arm64-v8a Release)
 
 on:
   push:
     branches: [ main, dev ]
-  pull_request:
-    branches: [ main ]
-  workflow_dispatch: # يسمح بتشغيل البناء يدوياً من تبويب Actions
+  workflow_dispatch:
 
 jobs:
   build-android:
@@ -20,17 +18,16 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android NDK
-        uses: nttld/setup-ndk@v1
-        id: setup-ndk
+      - name: Setup Android SDK (v4 with explicit packages)
+        uses: android-actions/setup-android@v4
         with:
-          ndk-version: r28b # يمكنك تغييرها حسب الحاجة (مثلاً r28c)
-          add-to-path: true
+          packages: 'platform-tools'
 
-      - name: Setup Rust toolchain
+      - name: Install required SDK components
+        run: |
+          sdkmanager "platforms;android-36" "build-tools;36.1.0" "ndk;28.2.13676358"
+
+      - name: Setup Rust toolchain (arm64-v8a only)
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
@@ -38,14 +35,24 @@ jobs:
       - name: Install cargo-ndk
         run: cargo install cargo-ndk
 
-      - name: Build Android APK (Debug)
+      - name: Force arm64-v8a only in gradle.properties
+        working-directory: tools/mobile-gallery/android
+        run: |
+          # إذا كان الملف يحتوي على cpui.abis، نستبدله؛ وإلا نضيفه
+          if grep -q '^cpui.abis=' gradle.properties; then
+            sed -i 's/^cpui.abis=.*/cpui.abis=arm64-v8a/' gradle.properties
+          else
+            echo 'cpui.abis=arm64-v8a' >> gradle.properties
+          fi
+
+      - name: Build Release APK
         working-directory: tools/mobile-gallery/android
         run: |
           chmod +x ./gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: cpui-gallery-debug
-          path: tools/mobile-gallery/android/app/build/outputs/apk/debug/*.apk
+          name: cpui-gallery-release-arm64-v8a
+          path: tools/mobile-gallery/android/app/build/outputs/apk/release/*.apk
